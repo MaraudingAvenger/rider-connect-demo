@@ -3,12 +3,97 @@ import asyncio
 import binascii
 import json
 import pathlib
+import socket
+from datetime import datetime, timedelta, timezone
+from multiprocessing import Process, JoinableQueue
+from typing import Callable, Dict, IO, List, Awaitable, Optional, Tuple, Any
+from xml.sax.saxutils import escape
+
 import betterproto
 import serial_asyncio
-from datetime import datetime
-from typing import Callable, Dict, IO, List, Awaitable, Optional, Tuple
+
 from dtproto_receiver import dri_message_pb2, DriMessage
 
+
+def odid_to_cot(data: dict[str,Any], stale_seconds=30) -> str:
+    odid = data.get("odid", {})
+    location = odid.get("Location", {}) or {}
+    basic_id = (odid.get("BasicID", [{}]) or [{}])[0]
+
+    uid = basic_id.get("UASID") or data.get("mac", "unknown_dev")
+
+    ts = location.get("Timestamp")
+    dt = datetime.fromisoformat(ts) if ts else datetime.now(timezone.utc)
+    time_iso = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    stale_iso = (dt + timedelta(seconds=stale_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    used_top = {"odid", "tech", "rssi", "msg_type"}
+    used_odid = {"BasicID", "Location"}
+    used_location = {
+        "Timestamp",
+        "Latitude",
+        "Longitude",
+        "AltitudeGeo",
+        "HorizAccuracy",
+        "VertAccuracy",
+        "SpeedHorizontal",
+        "Direction",
+    }
+
+    leftovers = {k: v for k, v in data.items() if k not in used_top}
+    odid_extra = {k: v for k, v in odid.items() if k not in used_odid}
+    location_extra = {k: v for k, v in location.items() if k not in used_location}
+    basic_id_extra = {k: v for k, v in basic_id.items() if k != "UASID"}
+
+    if odid_extra:
+        leftovers["odid_extra"] = odid_extra
+    if location_extra:
+        leftovers["location_extra"] = location_extra
+    if basic_id_extra:
+        leftovers["basic_id_extra"] = basic_id_extra
+
+    remarks = f"Tech: {data.get('tech')}, RSSI: {data.get('rssi')}, MsgType: {data.get('msg_type')}"
+    if leftovers:
+        remarks = f"{remarks}, Extra: {json.dumps(leftovers, separators=(',', ':'), default=str)}"
+
+    lat = location.get("Latitude", 0.0)
+    lon = location.get("Longitude", 0.0)
+    hae = location.get("AltitudeGeo", 0.0)
+    ce = location.get("HorizAccuracy", 999999)
+    le = location.get("VertAccuracy", 999999)
+    speed = location.get("SpeedHorizontal", 0.0)
+    course = location.get("Direction", 0.0)
+
+    return (
+        f'<event version="2.0" uid="{escape(str(uid))}" type="a-f-A" how="m-g" '
+        f'time="{time_iso}" start="{time_iso}" stale="{stale_iso}">'
+        f'<point lat="{lat}" lon="{lon}" hae="{hae}" ce="{ce}" le="{le}"/>'
+        f'<detail><track speed="{speed}" course="{course}"/>'
+        f'<contact callsign="UA-{escape(str(uid)[-6:])}"/>'
+        f'<remarks>{escape(remarks)}</remarks>'
+        f'</detail></event>'
+    )
+
+def proc_func(q: JoinableQueue, host: str = "239.2.3.1", port: int = 6969) -> None:
+    addr = (host, port)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        while True:
+            job = q.get(block=True)
+            cot = odid_to_cot(job)
+            sock.sendto(cot.encode("utf-8", errors="ignore"), addr)
+            q.task_done()
+    finally:
+        sock.close()
+
+
+odid_queue = JoinableQueue()
+cot_proc = Process(
+    target=proc_func,
+    args=(odid_queue,),
+    daemon=True,
+    name="cot_writer_proc"
+)
 
 class Slip:
     END = 0x0A
@@ -147,6 +232,7 @@ def _open_storage(storage_arg: str, port: str) -> IO[str]:
 
 
 def _write_jsonl(f: IO[str], data: dict) -> None:
+    odid_queue.put(data)
     f.write(json.dumps(data, default=str) + "\n")
     f.flush()
 
