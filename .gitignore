@@ -1,1 +1,16 @@
-proprietary
+# proprietary files
+proprietary/
+proprietary.zip
+
+# test files
+*.json
+
+# python artifacts
+__pycache__/
+*.py[cod]
+
+# virtual environments
+venv/
+.venv/
+env/
+.env/
