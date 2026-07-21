@@ -98,6 +98,7 @@ sudo tee "$SERVICE_PATH" > /dev/null << SERVICE_EOF
 Description=ODID SLIP Reader on /dev/%I
 After=dev-%i.device
 BindsTo=dev-%i.device
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -106,7 +107,6 @@ Group=${CURRENT_GROUP}
 ExecStart=${INSTALL_DIR}/run_slip_reader.sh %I
 Restart=always
 RestartSec=5
-StartLimitIntervalSec=0
 StandardOutput=null
 StandardError=null
 SERVICE_EOF
