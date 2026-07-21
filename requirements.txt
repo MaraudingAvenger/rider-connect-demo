@@ -1,1 +1,3 @@
 pyserial-asyncio
+betterproto
+git+https://github.com/dronetag/python-odid@dronetag

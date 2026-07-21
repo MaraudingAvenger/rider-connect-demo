@@ -94,10 +94,12 @@ def dt_odid_parser(dri_message: dri_message_pb2.DriMessage):
     encoded = dri_message.odid_payload.encoded_message
 
     if _has_pyopendroneid:
+        print("open")
         _, odid_parsed = parseOpenDroneID(encoded)
         if odid_parsed:
             odid_parsed = datify_opendroneid_dict(odid_parsed)
     elif _has_dtpyodid:
+        print("dtparser")
         odid_parsed = dtparser.parse(encoded)
     else:
         odid_parsed = None
