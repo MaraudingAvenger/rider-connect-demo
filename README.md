@@ -33,6 +33,35 @@ python odid_slip_reader.py -p /dev/ttyUSB0 --init "2A0A0A"
 
 Replace `/dev/ttyUSB0` with your actual serial port name (the Dronetag RIDER appears as `/dev/ttyDRI` after the udev rule is installed).
 
+### Example with CoT multicast output
+
+```bash
+python odid_slip_reader.py \
+  -p /dev/ttyUSB0 \
+  --init "2A0A0A" \
+  --cot-addr 10.3.1.253 \
+  --cot-port 6969 \
+  --cot-interval 1.0
+```
+
+The reader now emits Cursor-on-Target (CoT) XML over UDP multicast for parsed drone messages.
+
+---
+
+## CoT Output
+
+The CoT sender is enabled by default and is driven by three CLI arguments:
+
+- `--cot-addr` (default: `10.3.1.253`) multicast destination address
+- `--cot-port` (default: `6969`) multicast destination port
+- `--cot-interval` (default: `1.0`) minimum seconds between CoT sends for the same drone UID
+
+Behavior details:
+
+- CoT events are generated from parsed OpenDroneID fields (location, ID, speed/course, metadata in remarks).
+- CoT sends are throttled per UID to avoid flooding TAK consumers.
+- JSONL storage (`--storage`) remains independent from CoT output.
+
 ---
 
 ## Automated Installation (udev + systemd)
