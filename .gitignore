@@ -1,9 +1,12 @@
 # proprietary files
 proprietary/
 proprietary.zip
+logs/
 
 # test files
 *.json
+*.jsonl
+*.log
 
 # python artifacts
 __pycache__/
